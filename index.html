@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie Recommendation System</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;color:#14213d;font:16px/1.5 system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:32px 20px}
+h1{font-size:28px;line-height:1.25;margin:0 0 6px}
+.intro{margin:0 0 24px;color:#4a5568}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:24px;align-items:start}
+form,.card{background:#fff;border:1px solid #d5d9e0;border-radius:10px;padding:16px}
+fieldset{border:0;padding:0;margin:0 0 16px}
+legend,.label{font-weight:600;padding:0;margin-bottom:6px}
+label.opt{display:flex;gap:10px;align-items:center;padding:7px 0;cursor:pointer}
+input{accent-color:#1c5cab}
+input[type=checkbox]{width:18px;height:18px;flex:none}
+input[type=range]{width:100%;margin:6px 0 12px}
+.card{margin-bottom:10px}
+.top{display:flex;justify-content:space-between;gap:12px;font-weight:700}
+.top span:last-child{color:#1c5cab;white-space:nowrap}
+.meta{color:#4a5568;margin:4px 0 8px}
+.bar{background:#e4e8ef;border-radius:4px;height:6px}
+.bar div{background:#2a78d6;border-radius:4px;height:6px}
+@media(max-width:720px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>AI-Based Movie Recommendation System</h1>
+<p class="intro">Select the genres you like and get matching movies.</p>
+<div class="layout">
+<form id="form">
+<fieldset><legend>Preferred genres</legend><div id="genres"></div></fieldset>
+<label class="label" for="count">Number of movies: <span id="countText">5</span></label>
+<input type="range" id="count" min="1" max="10" value="5">
+<label class="opt"><input type="checkbox" id="all"> Only show movies that have all selected genres</label>
+</form>
+<div id="results" aria-live="polite"></div>
+</div>
+</main>
+<script>
+// Same dataset and logic as the Python notebook
+const GENRES = ["Action", "Comedy", "Thriller", "Science Fiction", "Drama"];
+const MOVIES = [
+  {"t": "The Dark Knight", "y": 2008, "l": "English", "g": ["Action", "Thriller", "Drama"]},
+  {"t": "Mad Max: Fury Road", "y": 2015, "l": "English", "g": ["Action", "Science Fiction"]},
+  {"t": "John Wick", "y": 2014, "l": "English", "g": ["Action", "Thriller"]},
+  {"t": "Gladiator", "y": 2000, "l": "English", "g": ["Action", "Drama"]},
+  {"t": "The Matrix", "y": 1999, "l": "English", "g": ["Action", "Science Fiction"]},
+  {"t": "Inception", "y": 2010, "l": "English", "g": ["Action", "Science Fiction", "Thriller"]},
+  {"t": "Interstellar", "y": 2014, "l": "English", "g": ["Science Fiction", "Drama"]},
+  {"t": "The Martian", "y": 2015, "l": "English", "g": ["Science Fiction", "Drama"]},
+  {"t": "Arrival", "y": 2016, "l": "English", "g": ["Science Fiction", "Drama"]},
+  {"t": "Ex Machina", "y": 2014, "l": "English", "g": ["Science Fiction", "Thriller", "Drama"]},
+  {"t": "Back to the Future", "y": 1985, "l": "English", "g": ["Science Fiction", "Comedy"]},
+  {"t": "Men in Black", "y": 1997, "l": "English", "g": ["Action", "Comedy", "Science Fiction"]},
+  {"t": "Rush Hour", "y": 1998, "l": "English", "g": ["Action", "Comedy"]},
+  {"t": "The Hangover", "y": 2009, "l": "English", "g": ["Comedy"]},
+  {"t": "Superbad", "y": 2007, "l": "English", "g": ["Comedy"]},
+  {"t": "The Intern", "y": 2015, "l": "English", "g": ["Comedy", "Drama"]},
+  {"t": "Forrest Gump", "y": 1994, "l": "English", "g": ["Drama", "Comedy"]},
+  {"t": "The Shawshank Redemption", "y": 1994, "l": "English", "g": ["Drama"]},
+  {"t": "Gone Girl", "y": 2014, "l": "English", "g": ["Thriller", "Drama"]},
+  {"t": "Se7en", "y": 1995, "l": "English", "g": ["Thriller", "Drama"]},
+  {"t": "Parasite", "y": 2019, "l": "Korean", "g": ["Thriller", "Drama", "Comedy"]},
+  {"t": "3 Idiots", "y": 2009, "l": "Hindi", "g": ["Comedy", "Drama"]},
+  {"t": "Dangal", "y": 2016, "l": "Hindi", "g": ["Drama", "Action"]},
+  {"t": "Andhadhun", "y": 2018, "l": "Hindi", "g": ["Thriller", "Comedy"]},
+  {"t": "Kahaani", "y": 2012, "l": "Hindi", "g": ["Thriller"]},
+  {"t": "Hera Pheri", "y": 2000, "l": "Hindi", "g": ["Comedy"]},
+  {"t": "Enthiran", "y": 2010, "l": "Tamil", "g": ["Action", "Science Fiction"]},
+  {"t": "Drishyam", "y": 2013, "l": "Malayalam", "g": ["Thriller", "Drama"]},
+  {"t": "K.G.F: Chapter 1", "y": 2018, "l": "Kannada", "g": ["Action", "Drama"]},
+  {"t": "Lucia", "y": 2013, "l": "Kannada", "g": ["Thriller", "Drama"]}
+];
+
+// Convert a genre list into a 0/1 vector
+const toVector = list => GENRES.map(g => list.includes(g) ? 1 : 0);
+
+// Cosine similarity = dot product / (length of A * length of B)
+function cosineSimilarity(a, b) {
+  const dot = a.reduce((sum, x, i) => sum + x * b[i], 0);
+  const length = v => Math.sqrt(v.reduce((sum, x) => sum + x * x, 0));
+  return dot === 0 ? 0 : dot / (length(a) * length(b));
+}
+
+function recommendMovies(selected, topN = 5, matchAll = false) {
+  const user = toVector(selected);
+  const required = matchAll ? Math.max(selected.length, 1) : 1;
+  return MOVIES
+    // Knowledge-based filtering rule
+    .filter(m => m.g.filter(g => selected.includes(g)).length >= required)
+    // Similarity matching
+    .map(m => ({...m, match: Math.round(cosineSimilarity(user, toVector(m.g)) * 1000) / 10}))
+    // Best match first, newer movie first when scores are equal
+    .sort((a, b) => b.match - a.match || b.y - a.y)
+    .slice(0, topN);
+}
+
+const $ = id => document.getElementById(id);
+$("genres").innerHTML = GENRES.map(g =>
+  `<label class="opt"><input type="checkbox" name="genre" value="${g}" ${["Action", "Science Fiction"].includes(g) ? "checked" : ""}> ${g}</label>`).join("");
+
+function show() {
+  $("countText").textContent = $("count").value;
+  const selected = [...document.querySelectorAll("[name=genre]:checked")].map(x => x.value);
+  const list = recommendMovies(selected, +$("count").value, $("all").checked);
+  if (!selected.length) $("results").innerHTML = '<div class="card">Please select at least one genre.</div>';
+  else if (!list.length) $("results").innerHTML = '<div class="card">No movie has all of these genres. Untick the box or choose fewer genres.</div>';
+  else $("results").innerHTML = list.map((m, i) => `<div class="card">
+    <div class="top"><span>${i + 1}. ${m.t}</span><span>${m.match.toFixed(1)}% match</span></div>
+    <div class="meta">${m.y} | ${m.l} | ${m.g.join(", ")}</div>
+    <div class="bar"><div style="width:${m.match}%"></div></div></div>`).join("");
+}
+$("form").addEventListener("input", show);
+$("form").addEventListener("submit", e => e.preventDefault());
+show();
+</script>
+</body>
+</html>
